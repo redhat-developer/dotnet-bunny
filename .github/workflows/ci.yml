@@ -18,16 +18,25 @@ jobs:
           - docker.io/library/alpine:edge
           - quay.io/centos/centos:stream9
           - quay.io/centos/centos:stream10
-          - registry.fedoraproject.org/fedora:43
           - registry.fedoraproject.org/fedora:44
+          - registry.fedoraproject.org/fedora:45 
           - registry.fedoraproject.org/fedora:rawhide
           - registry.access.redhat.com/ubi8
           - registry.access.redhat.com/ubi9
           - registry.access.redhat.com/ubi10
         dotnet_version:
-          - "8.0"
-          - "9.0"
           - "10.0"
+          - "11.0"
+        exclude:
+          # .NET 11 is not packaged in Alpine 3.24 (alpine:latest) yet; drop this
+          # once latest ships it.
+          - container_image: docker.io/library/alpine:latest
+            dotnet_version: "11.0"
+          # Alpine edge's .NET 11 dbg/aot packages depend on a non-existent
+          # 'dotnet11-sdk' package (the 11.0 SDK is shipped as 'dotnet10-sdk' that
+          # only provides 'dotnet-sdk-11.0'). Drop this once that packaging is fixed.
+          - container_image: docker.io/library/alpine:edge
+            dotnet_version: "11.0"
 
     container:
       image: ${{ matrix.container_image }}
@@ -41,21 +50,17 @@ jobs:
           # grep fedora matches Fedora, CentOS, and RHEL/UBI (via ID_LIKE="fedora")
           if grep fedora /etc/os-release; then
             dnf install -y dotnet-sdk-${{ matrix.dotnet_version }} git make
-            if [[ ${{ matrix.dotnet_version }} != 8.* ]]; then
-              dnf install -y dotnet-sdk-aot-${{ matrix.dotnet_version }}
-            fi
+            dnf install -y dotnet-sdk-aot-${{ matrix.dotnet_version }}
           elif grep alpine /etc/os-release; then
             if grep edge /etc/os-release; then
               echo "https://dl-cdn.alpinelinux.org/alpine/edge/testing" >> /etc/apk/repositories
             fi
             apk upgrade -a
             apk add bash git make dotnet-sdk-${{ matrix.dotnet_version }}
-            if [[ ${{ matrix.dotnet_version }} != 8.* ]]; then
-              apk add dotnet-sdk-aot-${{ matrix.dotnet_version }}
-            fi
+            apk add dotnet-sdk-aot-${{ matrix.dotnet_version }}
           fi
 
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
@@ -92,16 +97,25 @@ jobs:
           - docker.io/library/alpine:edge
           - quay.io/centos/centos:stream9
           - quay.io/centos/centos:stream10
-          - registry.fedoraproject.org/fedora:43
           - registry.fedoraproject.org/fedora:44
+          - registry.fedoraproject.org/fedora:45
           - registry.fedoraproject.org/fedora:rawhide
           - registry.access.redhat.com/ubi8
           - registry.access.redhat.com/ubi9
           - registry.access.redhat.com/ubi10
         dotnet_version:
-          - "8.0"
-          - "9.0"
           - "10.0"
+          - "11.0"
+        exclude:
+          # .NET 11 is not packaged in Alpine 3.24 (alpine:latest) yet; drop this
+          # once latest ships it.
+          - container_image: docker.io/library/alpine:latest
+            dotnet_version: "11.0"
+          # Alpine edge's .NET 11 dbg/aot packages depend on a non-existent
+          # 'dotnet11-sdk' package (the 11.0 SDK is shipped as 'dotnet10-sdk' that
+          # only provides 'dotnet-sdk-11.0'). Drop this once that packaging is fixed.
+          - container_image: docker.io/library/alpine:edge
+            dotnet_version: "11.0"
 
     container:
       image: ${{ matrix.container_image }}
@@ -118,10 +132,8 @@ jobs:
             dnf install -y \
               dotnet-sdk-dbg-${{ matrix.dotnet_version }} \
               dotnet-runtime-dbg-${{ matrix.dotnet_version }} \
-              aspnetcore-runtime-dbg-${{ matrix.dotnet_version }}
-            if [[ ${{ matrix.dotnet_version }} != 8.* ]]; then
-              dnf install -y dotnet-sdk-aot-${{ matrix.dotnet_version }}
-            fi
+              aspnetcore-runtime-dbg-${{ matrix.dotnet_version }} \
+              dotnet-sdk-aot-${{ matrix.dotnet_version }}
           elif grep alpine /etc/os-release; then
             if grep edge /etc/os-release; then
               echo "https://dl-cdn.alpinelinux.org/alpine/edge/testing" >> /etc/apk/repositories
@@ -133,13 +145,11 @@ jobs:
               dotnet-sdk-dbg-${{ matrix.dotnet_version }} \
               dotnet-runtime-dbg-${{ matrix.dotnet_version }} \
               aspnetcore-runtime-dbg-${{ matrix.dotnet_version }}
-            if [[ ${{ matrix.dotnet_version }} != 8.* ]]; then
-              apk add dotnet-sdk-aot-${{ matrix.dotnet_version }}
-            fi
+              dotnet-sdk-aot-${{ matrix.dotnet_version }}
           fi
 
       # We need to fetch the tags, so 'git tag' in 'make publish' below works
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
@@ -165,6 +175,15 @@ jobs:
           elif grep alpine /etc/os-release; then
             apk add python3 wget curl $(grep '^Dependencies(apk): ' dotnet-regular-tests/README.md | cut -d: -f2-)
             echo -e '[PostgreSQL]\nDescription=PostgreSQL Unicode\nDriver=/usr/lib/psqlodbcw.so\nUsageCount=1' > /etc/odbcinst.ini
+          fi
+      
+      - name: Configure .NET ${{ matrix.dotnet_version }} environment
+        run: |
+          set -euo pipefail
+          # .NET 11 requires the MSBuild server to be disabled in CI.
+          # https://github.com/dotnet/runtime/issues/137182
+          if [[ ${{ matrix.dotnet_version }} == 11.* ]]; then
+            echo 'DOTNET_CLI_USE_MSBUILD_SERVER=false' >> "${GITHUB_ENV}"
           fi
 
       - name: Run reproducers

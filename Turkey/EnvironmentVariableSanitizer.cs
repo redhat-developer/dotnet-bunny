@@ -29,6 +29,7 @@ namespace Turkey
         private readonly List<string> AllowList = new List<string>()
         {
             "DOTNET_ROOT",
+            "DOTNET_CLI_USE_MSBUILD_SERVER",
         };
 
         public Dictionary<string, string> SanitizeCurrentEnvironmentVariables()
